@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: studyassist
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: STUDYASSIST_SECRET
+        generateValue: true
