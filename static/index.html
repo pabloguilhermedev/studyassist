@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>StudyAssist</title>
+<style>
+:root{--ink:#1d2433;--mut:#6b7385;--line:#dfe3ea;--bg:#f6f7fa;--acc:#1f3a5f;--ok:#1b7f4b;--err:#b3261e}
+*{box-sizing:border-box}body{margin:0;font:15px/1.5 system-ui,Segoe UI,Roboto,sans-serif;color:var(--ink);background:var(--bg)}
+header{background:var(--acc);color:#fff;padding:12px 20px;display:flex;justify-content:space-between;align-items:center}
+header b{font-size:18px}main{max-width:980px;margin:20px auto;padding:0 16px}
+.card{background:#fff;border:1px solid var(--line);border-radius:8px;padding:16px;margin-bottom:16px}
+h2{margin:0 0 10px;font-size:16px}input,button,select{font:inherit}
+input[type=text],input[type=email],input[type=password]{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:6px}
+button{background:var(--acc);color:#fff;border:0;border-radius:6px;padding:8px 14px;cursor:pointer}
+button.sec{background:#fff;color:var(--acc);border:1px solid var(--acc)}button.del{background:#fff;color:var(--err);border:1px solid var(--err);padding:4px 10px}
+button:disabled{opacity:.5;cursor:wait}.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.grow{flex:1}
+.grid{display:grid;grid-template-columns:240px 1fr;gap:16px}@media(max-width:760px){.grid{grid-template-columns:1fr}}
+.space{padding:8px 10px;border-radius:6px;cursor:pointer;border:1px solid transparent}.space.sel{background:#e8eef6;border-color:var(--acc)}
+.doc{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line);padding:6px 0;gap:8px}
+.badge{font-size:12px;padding:2px 8px;border-radius:10px;background:#eef;color:var(--acc)}.badge.disponivel{background:#e3f4ea;color:var(--ok)}.badge.erro{background:#fde8e6;color:var(--err)}
+.msg{padding:10px 12px;border-radius:8px;margin:8px 0;white-space:pre-wrap}.q{background:#e8eef6}.a{background:#fff;border:1px solid var(--line)}
+.src{font-size:13px;color:var(--mut);margin-top:6px}.err{color:var(--err)}.mut{color:var(--mut);font-size:13px}.hidden{display:none}
+.quiz{border:1px solid var(--line);border-radius:6px;padding:8px 10px;margin:8px 0}.quiz label{display:block;padding:2px 0;cursor:pointer}.good{color:var(--ok);font-weight:600}.bad{color:var(--err)}
+</style></head>
+<body>
+<header><b>StudyAssist</b><span id="who"></span></header>
+<main>
+<section id="auth" class="card" style="max-width:420px;margin:40px auto">
+  <h2>Entrar ou criar conta</h2>
+  <p class="mut">Use o e-mail e uma senha de pelo menos 8 caracteres.</p>
+  <div class="row"><input id="email" type="email" placeholder="e-mail" autocomplete="username"></div><br>
+  <div class="row"><input id="pw" type="password" placeholder="senha (mín. 8 caracteres)" autocomplete="current-password"></div><br>
+  <div class="row"><button id="btnLogin">Entrar</button><button class="sec" id="btnReg">Criar conta</button></div>
+  <p id="autherr" class="err"></p>
+</section>
+<section id="app" class="hidden">
+ <div class="grid">
+  <div class="card"><h2>Espaços de estudo</h2><div id="spaces"></div>
+    <div class="row" style="margin-top:10px"><input id="newspace" type="text" placeholder="Novo espaço (ex.: Redes)" class="grow"><button id="btnSpace">+</button></div>
+    <p><button class="sec" id="btnOut">Sair</button></p></div>
+  <div id="work" class="hidden">
+    <div class="card"><h2>Materiais em PDF <span class="mut" id="spname"></span></h2>
+      <div class="row"><input type="file" id="file" accept="application/pdf"><button id="btnUp">Enviar PDF (até 20 MB)</button></div>
+      <p id="uperr" class="err"></p><div id="docs"></div></div>
+    <div class="card"><h2>Pergunte sobre seus materiais</h2>
+      <div class="row"><input id="question" type="text" class="grow" placeholder="Ex.: Em qual porta funciona o HTTPS?"><button id="btnAsk">Perguntar</button></div>
+      <p class="mut">As respostas usam apenas os PDFs deste espaço e mostram documento e página.</p>
+      <div id="chat"></div></div>
+    <div class="card"><h2>Questões de múltipla escolha</h2>
+      <div class="row"><button id="btnQuiz" class="sec">Gerar 5 questões do espaço</button></div><div id="quiz"></div></div>
+    <div class="card"><h2>Histórico</h2><div id="hist" class="mut">Nenhum registro ainda.</div></div>
+  </div>
+ </div>
+</section>
+</main>
+<script>
+const $=s=>document.querySelector(s);let token=localStorage.getItem("sa_token")||"",space=null,poll=null;
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!==undefined)e.textContent=x;return e};
+async function api(path,opt={}){opt.headers=Object.assign({},opt.headers||{},token?{authorization:"Bearer "+token}:{});
+  if(opt.json){opt.body=JSON.stringify(opt.json);opt.headers["content-type"]="application/json";opt.method=opt.method||"POST"}
+  const r=await fetch(path,opt);let j=null;try{j=await r.json()}catch(e){}
+  if(!r.ok){if(r.status===401&&token){logout()}throw new Error((j&&j.detail&&(typeof j.detail==="string"?j.detail:"Dados inválidos."))||"Erro "+r.status)}return j}
+function show(){const on=!!token;$("#auth").classList.toggle("hidden",on);$("#app").classList.toggle("hidden",!on);if(on)loadSpaces()}
+function logout(){token="";localStorage.removeItem("sa_token");space=null;clearInterval(poll);$("#who").textContent="";show()}
+async function auth(kind){$("#autherr").textContent="";try{const j=await api("/api/"+kind,{json:{email:$("#email").value,password:$("#pw").value}});token=j.token;localStorage.setItem("sa_token",token);$("#who").textContent=j.email;show()}catch(e){$("#autherr").textContent=e.message}}
+$("#btnLogin").onclick=()=>auth("login");$("#btnReg").onclick=()=>auth("register");$("#btnOut").onclick=logout;
+async function loadSpaces(){const list=await api("/api/spaces");const box=$("#spaces");box.replaceChildren();
+  list.forEach(s=>{const d=el("div","space"+(space&&space.id===s.id?" sel":""),s.name);d.onclick=()=>{space=s;loadSpaces();openSpace()};box.append(d)});
+  if(!list.length)box.append(el("p","mut","Crie seu primeiro espaço."));}
+$("#btnSpace").onclick=async()=>{const n=$("#newspace").value.trim();if(!n)return;const s=await api("/api/spaces",{json:{name:n}});$("#newspace").value="";space=s;await loadSpaces();openSpace()};
+function openSpace(){$("#work").classList.remove("hidden");$("#spname").textContent="— "+space.name;$("#chat").replaceChildren();$("#quiz").replaceChildren();loadDocs();loadHist();clearInterval(poll);poll=setInterval(()=>{if(document.querySelector(".badge.aguardando,.badge.processando"))loadDocs()},2000)}
+async function loadDocs(){if(!space)return;const docs=await api(`/api/spaces/${space.id}/documents`);const box=$("#docs");box.replaceChildren();
+  if(!docs.length)box.append(el("p","mut","Nenhum documento enviado."));
+  docs.forEach(d=>{const r=el("div","doc");const l=el("div","",d.filename+(d.pages?` (${d.pages} pág.)`:""));l.append(" ",el("span","badge "+d.status,d.status));if(d.error)l.append(el("div","err",d.error));
+    const b=el("div","row");if(d.status==="disponivel"){const s=el("button","sec","Resumo");s.onclick=()=>summary(d,s);b.append(s)}
+    const x=el("button","del","Excluir");x.onclick=async()=>{if(confirm("Excluir este documento e os dados gerados a partir dele?")){await api("/api/documents/"+d.id,{method:"DELETE"});loadDocs();loadHist()}};b.append(x);r.append(l,b);box.append(r)})}
+$("#btnUp").onclick=async()=>{$("#uperr").textContent="";const f=$("#file").files[0];if(!f||!space)return;const fd=new FormData();fd.append("file",f);
+  try{await api(`/api/spaces/${space.id}/documents`,{method:"POST",body:fd});$("#file").value="";loadDocs()}catch(e){$("#uperr").textContent=e.message}};
+function srcLine(sources){return sources&&sources.length?"Fontes: "+sources.map(s=>`${s.filename}, pág. ${s.page}`).join(" · "):""}
+function addMsg(cls,text,sources){const m=el("div","msg "+cls,text);if(sources&&sources.length)m.append(el("div","src",srcLine(sources)));$("#chat").prepend(m)}
+async function ask(){const q=$("#question").value.trim();if(!q||!space)return;const b=$("#btnAsk");b.disabled=true;
+  try{const j=await api(`/api/spaces/${space.id}/ask`,{json:{question:q}});$("#question").value="";addMsg("a",j.answer,j.sources);addMsg("q",q);loadHist()}catch(e){addMsg("a","⚠ "+e.message)}finally{b.disabled=false}}
+$("#btnAsk").onclick=ask;$("#question").onkeydown=e=>{if(e.key==="Enter")ask()};
+async function summary(d,btn){btn.disabled=true;try{const j=await api(`/api/documents/${d.id}/summary`,{method:"POST"});addMsg("a",j.summary,j.sources);addMsg("q","Resumo de "+d.filename);loadHist()}catch(e){addMsg("a","⚠ "+e.message)}finally{btn.disabled=false}}
+function renderQuiz(box,qs){box.replaceChildren();qs.forEach((q,i)=>{const d=el("div","quiz");d.append(el("b","",`${i+1}. ${q.question}`));
+  q.options.forEach((o,k)=>{const l=el("label");const r=document.createElement("input");r.type="radio";r.name="q"+i+"_"+box.id;
+    r.onchange=()=>{d.querySelectorAll("label").forEach((x,j)=>x.className=j===q.answer_index?"good":(j===k?"bad":""))};l.append(r," "+o);d.append(l)});box.append(d)})}
+$("#btnQuiz").onclick=async()=>{if(!space)return;const b=$("#btnQuiz");b.disabled=true;try{const j=await api("/api/quiz",{json:{space_id:space.id,n:5}});renderQuiz($("#quiz"),j.questions);loadHist()}catch(e){$("#quiz").replaceChildren(el("p","err",e.message))}finally{b.disabled=false}};
+async function loadHist(){if(!space)return;const h=await api(`/api/spaces/${space.id}/history`);const box=$("#hist");box.replaceChildren();
+  if(!h.length){box.textContent="Nenhum registro ainda.";return}
+  h.forEach(x=>{const d=el("div","msg a");d.append(el("b","",`[${x.kind}] ${x.question||""}`));let t=x.answer;if(x.kind==="questoes"){try{t=JSON.parse(x.answer).map((q,i)=>`${i+1}. ${q.question}`).join("\n")}catch(e){}}
+    d.append(el("div","",t));if(x.sources.length)d.append(el("div","src",srcLine(x.sources)));box.append(d)})}
+if(token){api("/api/spaces").then(()=>show()).catch(()=>logout())}else show();
+</script></body></html>
